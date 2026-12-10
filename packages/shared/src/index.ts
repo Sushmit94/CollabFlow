@@ -66,7 +66,7 @@ export const updateTaskSchema = z.object({
   status: z.enum(TASK_STATUSES).optional(),
   priority: z.enum(TASK_PRIORITIES).optional(),
   order: z.number().int().min(0).optional(),
-  assigneeId: z.string().min(1).nullable().optional(),
+  assigneeId: z.string().min(1).optional(),
 });
 
 export const moveTaskSchema = z.object({

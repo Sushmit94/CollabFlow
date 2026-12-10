@@ -1,9 +1,21 @@
 ﻿import type { ApiResponse, AuthPayload, Board, CreateTaskInput, Document, Task, TaskStatus, UpdateDocumentInput, UpdateTaskInput } from '@collabflow/types';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+// Local dev points at the Fastify server directly; in production the browser
+// uses same-origin public rewrites (/api/* -> server service).
+const PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '');
+// Injected at runtime by the Vercel service binding declared in vercel.json.
+// It is undefined during builds and in middleware, so only use it in functions.
+const SERVER_URL = process.env.SERVER_URL?.replace(/\/$/, '');
+
+function getApiBase(): string {
+  if (typeof window !== 'undefined') {
+    return PUBLIC_API_URL ?? '';
+  }
+  return SERVER_URL ?? PUBLIC_API_URL ?? '';
+}
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await fetch(`${getApiBase()}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',

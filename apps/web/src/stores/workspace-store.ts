@@ -83,12 +83,14 @@ function moveTaskLocally(boards: Board[], taskId: string, status: TaskStatus, or
 
     if (!moved) return board;
 
+    const movedTask = moved;
+
     return {
       ...board,
       columns: columns.map((column) => {
         if (column.id !== status) return column;
         const tasks = [...column.tasks];
-        tasks.splice(Math.min(order, tasks.length), 0, moved);
+        tasks.splice(Math.min(order, tasks.length), 0, movedTask);
         return { ...column, tasks: tasks.map((task, index) => ({ ...task, order: index })) };
       }),
     };

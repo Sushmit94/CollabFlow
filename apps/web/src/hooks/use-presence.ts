@@ -4,7 +4,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PresenceUser, WSMessage } from '@collabflow/types';
 import { WS_EVENTS } from '@collabflow/shared';
 
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:4000';
+// Local dev points at the Fastify server directly. In production this stays
+// empty and the socket connects to the current origin, which the public /ws
+// rewrite routes to the server service.
+const CONFIGURED_WS_URL = process.env.NEXT_PUBLIC_WS_URL?.replace(/\/$/, '');
+
+function resolveWsUrl(): string {
+  if (CONFIGURED_WS_URL) return CONFIGURED_WS_URL;
+  if (typeof window === 'undefined') return '';
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}`;
+}
 
 type UsePresenceOptions = {
   roomId: string;
@@ -20,7 +30,10 @@ export function usePresence({ roomId, userId, name }: UsePresenceOptions) {
   useEffect(() => {
     if (!roomId || !userId) return;
 
-    const socket = new WebSocket(`${WS_URL.replace(/\/$/, '')}/ws`);
+    const wsUrl = resolveWsUrl();
+    if (!wsUrl) return;
+
+    const socket = new WebSocket(`${wsUrl}/ws`);
     socketRef.current = socket;
 
     socket.onopen = () => {
