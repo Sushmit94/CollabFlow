@@ -10,7 +10,21 @@ import { EditorToolbar } from './editor-toolbar';
 import { PresenceStrip } from './presence-strip';
 import { useEffect, useState } from 'react';
 
-export function DocumentEditor({ document, presence, connected, onSave, onTyping }: { document: Document; presence: PresenceUser[]; connected: boolean; onSave: (input: { title: string; content: string }) => Promise<void>; onTyping: () => void }) {
+export function DocumentEditor({
+  document,
+  presence,
+  connected,
+  currentUserId,
+  onSave,
+  onTyping,
+}: {
+  document: Document;
+  presence: PresenceUser[];
+  connected: boolean;
+  currentUserId?: string;
+  onSave: (input: { title: string; content: string }) => Promise<void>;
+  onTyping: () => void;
+}) {
   const [title, setTitle] = useState(document.title);
   const [saving, setSaving] = useState(false);
 
@@ -43,12 +57,20 @@ export function DocumentEditor({ document, presence, connected, onSave, onTyping
   return (
     <section className="editor-wrap">
       <div className="topbar">
-        <PresenceStrip users={presence} connected={connected} />
+        <PresenceStrip users={presence} connected={connected} currentUserId={currentUserId} />
         <button className="primary-button" type="button" onClick={save} disabled={saving || !editor}>
           <Save size={17} />{saving ? 'Saving' : 'Save'}
         </button>
       </div>
-      <input className="title-input" value={title} onChange={(event) => setTitle(event.target.value)} aria-label="Document title" />
+      <input
+        className="title-input"
+        value={title}
+        onChange={(event) => {
+          setTitle(event.target.value);
+          onTyping();
+        }}
+        aria-label="Document title"
+      />
       {editor && <EditorToolbar editor={editor} />}
       <EditorContent editor={editor} />
     </section>

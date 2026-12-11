@@ -1,4 +1,4 @@
-﻿import type { ApiResponse, AuthPayload, Board, CreateTaskInput, Document, Task, TaskStatus, UpdateDocumentInput, UpdateTaskInput } from '@collabflow/types';
+import type { ApiResponse, AuthPayload, Board, CreateTaskInput, Document, Task, TaskStatus, UpdateDocumentInput, UpdateTaskInput } from '@collabflow/types';
 
 // Local dev points at the Fastify server directly; in production the browser
 // uses same-origin public rewrites (/api/* -> server service).
@@ -8,10 +8,11 @@ const PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '');
 const SERVER_URL = process.env.SERVER_URL?.replace(/\/$/, '');
 
 function getApiBase(): string {
+  const devFallback = process.env.NODE_ENV === 'development' ? 'http://localhost:4000' : '';
   if (typeof window !== 'undefined') {
-    return PUBLIC_API_URL ?? '';
+    return PUBLIC_API_URL ?? devFallback;
   }
-  return SERVER_URL ?? PUBLIC_API_URL ?? '';
+  return SERVER_URL ?? PUBLIC_API_URL ?? devFallback;
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -23,6 +24,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     },
     cache: 'no-store',
   });
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(`Unexpected response (${res.status}) from ${path} — ensure the API server is running.`);
+  }
   const body = (await res.json()) as ApiResponse<T>;
   if (!res.ok || !body.success) {
     throw new Error(body.error || body.message || 'Request failed');

@@ -1,4 +1,4 @@
-﻿import bcrypt from 'bcryptjs';
+import bcrypt from 'bcryptjs';
 import { createHmac } from 'node:crypto';
 import { config } from '../config.js';
 import type { User, AuthPayload } from '@collabflow/types';
@@ -47,9 +47,9 @@ function createToken(payload: object): string {
 function verifyToken(token: string): Record<string, unknown> | null {
   try {
     const [header, body, signature] = token.split('.');
+    if (!header || !body || !signature) return null;
     const expectedSig = base64url(
-      require('crypto')
-        .createHmac('sha256', config.jwtSecret)
+      createHmac('sha256', config.jwtSecret)
         .update(`${header}.${body}`)
         .digest('base64url')
     );

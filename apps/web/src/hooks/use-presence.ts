@@ -1,6 +1,6 @@
-﻿'use client';
+'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PresenceUser, WSMessage } from '@collabflow/types';
 import { WS_EVENTS } from '@collabflow/shared';
 
@@ -11,6 +11,7 @@ const CONFIGURED_WS_URL = process.env.NEXT_PUBLIC_WS_URL?.replace(/\/$/, '');
 
 function resolveWsUrl(): string {
   if (CONFIGURED_WS_URL) return CONFIGURED_WS_URL;
+  if (process.env.NODE_ENV === 'development') return 'ws://localhost:4000';
   if (typeof window === 'undefined') return '';
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${protocol}//${window.location.host}`;
@@ -26,6 +27,12 @@ export function usePresence({ roomId, userId, name }: UsePresenceOptions) {
   const socketRef = useRef<WebSocket | null>(null);
   const [users, setUsers] = useState<PresenceUser[]>([]);
   const [connected, setConnected] = useState(false);
+
+  const send = useCallback((message: WSMessage) => {
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      socketRef.current.send(JSON.stringify(message));
+    }
+  }, []);
 
   useEffect(() => {
     if (!roomId || !userId) return;
@@ -50,6 +57,14 @@ export function usePresence({ roomId, userId, name }: UsePresenceOptions) {
         const nextUser = message.payload as PresenceUser;
         setUsers((current) => [...current.filter((user) => user.userId !== nextUser.userId), nextUser]);
       }
+      if (message.type === WS_EVENTS.TYPING_START || message.type === WS_EVENTS.TYPING_STOP) {
+        const isTyping = message.type === WS_EVENTS.TYPING_START;
+        setUsers((current) =>
+          current.map((user) =>
+            user.userId === message.userId ? { ...user, isTyping } : user
+          )
+        );
+      }
       if (message.type === WS_EVENTS.LEAVE_ROOM) {
         setUsers((current) => current.filter((user) => user.userId !== message.userId));
       }
@@ -59,13 +74,7 @@ export function usePresence({ roomId, userId, name }: UsePresenceOptions) {
     socket.onerror = () => setConnected(false);
 
     return () => socket.close();
-  }, [name, roomId, userId]);
+  }, [name, roomId, send, userId]);
 
-  const send = (message: WSMessage) => {
-    if (socketRef.current?.readyState === WebSocket.OPEN) {
-      socketRef.current.send(JSON.stringify(message));
-    }
-  };
-
-  return useMemo(() => ({ users, connected, send }), [users, connected]);
+  return useMemo(() => ({ users, connected, send }), [users, connected, send]);
 }
