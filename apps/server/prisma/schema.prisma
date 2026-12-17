@@ -21,10 +21,26 @@ model User {
   updatedAt    DateTime    @updatedAt @map("updated_at")
 
   ownedWorkspaces Workspace[]
+  memberships     WorkspaceMember[]
   documents       Document[]
-  assignedTasks   Task[]       @relation("TaskAssignee")
+  assignedTasks   Task[]            @relation("TaskAssignee")
 
   @@map("users")
+}
+
+model WorkspaceMember {
+  id          String   @id @default(uuid())
+  workspaceId String   @map("workspace_id")
+  userId      String   @map("user_id")
+  role        String   @default("member")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
 }
 
 model Workspace {
@@ -35,7 +51,8 @@ model Workspace {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  owner     User       @relation(fields: [ownerId], references: [id])
+  owner     User              @relation(fields: [ownerId], references: [id])
+  members   WorkspaceMember[]
   documents Document[]
   boards    Board[]
 

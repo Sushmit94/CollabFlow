@@ -106,7 +106,7 @@ export default function LandingPage() {
           ))}
         </nav>
         <div className={styles.navActions}>
-          <Link href="/app" className={styles.btnGhost}>Sign in</Link>
+          <Link href="/login" className={styles.btnGhost}>Sign in</Link>
           <Link href="/app" className={styles.btnPrimary}>Launch workspace<ArrowRight size={16} /></Link>
         </div>
       </header>

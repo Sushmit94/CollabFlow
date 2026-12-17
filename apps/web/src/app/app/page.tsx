@@ -1,36 +1,66 @@
-﻿'use client';
+'use client';
 
-import { useEffect } from 'react';
 import { Activity, CheckCircle2, FilePlus2, Users } from 'lucide-react';
-import { Shell } from '@/components/shell';
+import { useRouter } from 'next/navigation';
+import { AuthGate } from '@/components/auth-gate';
 import { DocumentList } from '@/components/document-list';
 import { KanbanBoard } from '@/components/kanban-board';
 import { PresenceStrip } from '@/components/presence-strip';
+import { Shell } from '@/components/shell';
 import { usePresence } from '@/hooks/use-presence';
 import { useWorkspaceStore } from '@/stores/workspace-store';
 
 export default function WorkspacePage() {
-  const { auth, documents, boards, loading, error, login, loadWorkspace, createDocument, createTask, moveTask } = useWorkspaceStore();
-  const { users, connected } = usePresence({ roomId: 'workspace-1', userId: auth?.user.id || 'guest', name: auth?.user.name || 'Guest' });
+  return (
+    <AuthGate>
+      <WorkspaceDashboard />
+    </AuthGate>
+  );
+}
 
-  useEffect(() => {
-    login().then(loadWorkspace).catch(() => loadWorkspace());
-  }, [login, loadWorkspace]);
+function WorkspaceDashboard() {
+  const router = useRouter();
+  const {
+    auth,
+    workspaces,
+    workspaceId,
+    documents,
+    boards,
+    loading,
+    error,
+    loadWorkspace,
+    createDocument,
+    createTask,
+    moveTask,
+  } = useWorkspaceStore();
+
+  const { users, connected } = usePresence({
+    roomId: workspaceId,
+    userId: auth?.user.id,
+    name: auth?.user.name,
+    token: auth?.token,
+  });
+
+  const activeWorkspace = workspaces.find((workspace) => workspace.id === workspaceId);
 
   const createDoc = async () => {
-    const doc = await createDocument(`Untitled document ${documents.length + 1}`);
-    window.location.href = `/documents/${doc.id}`;
+    try {
+      const doc = await createDocument(`Untitled document ${documents.length + 1}`);
+      router.push(`/documents/${doc.id}`);
+    } catch {
+      // Error state is surfaced via the workspace store.
+    }
   };
 
   return (
     <Shell active="dashboard">
       <div className="topbar">
         <div>
-          <div className="kicker">Workspace</div>
+          <div className="kicker">{activeWorkspace?.name || 'Workspace'}</div>
           <h1>Ship documents and sprint work together.</h1>
           <p className="subtle">Live docs, Kanban movement, and presence awareness in one collaborative surface.</p>
         </div>
-        <PresenceStrip users={users} connected={connected} />
+        <PresenceStrip users={users} connected={connected} currentUserId={auth?.user.id} />
       </div>
 
       <div className="toolbar" style={{ marginBottom: 18 }}>

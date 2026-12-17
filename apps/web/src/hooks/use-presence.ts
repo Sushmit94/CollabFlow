@@ -18,12 +18,13 @@ function resolveWsUrl(): string {
 }
 
 type UsePresenceOptions = {
-  roomId: string;
-  userId: string;
-  name: string;
+  roomId?: string | null;
+  userId?: string | null;
+  name?: string | null;
+  token?: string | null;
 };
 
-export function usePresence({ roomId, userId, name }: UsePresenceOptions) {
+export function usePresence({ roomId, userId, name, token }: UsePresenceOptions) {
   const socketRef = useRef<WebSocket | null>(null);
   const [users, setUsers] = useState<PresenceUser[]>([]);
   const [connected, setConnected] = useState(false);
@@ -35,21 +36,36 @@ export function usePresence({ roomId, userId, name }: UsePresenceOptions) {
   }, []);
 
   useEffect(() => {
-    if (!roomId || !userId) return;
+    if (!roomId || !userId || !token) {
+      setUsers([]);
+      setConnected(false);
+      return;
+    }
 
     const wsUrl = resolveWsUrl();
     if (!wsUrl) return;
 
-    const socket = new WebSocket(`${wsUrl}/ws`);
+    const socket = new WebSocket(`${wsUrl}/ws?token=${encodeURIComponent(token)}`);
     socketRef.current = socket;
 
     socket.onopen = () => {
       setConnected(true);
-      send({ type: WS_EVENTS.JOIN_ROOM, roomId, userId, payload: { name }, timestamp: Date.now() });
+      send({
+        type: WS_EVENTS.JOIN_ROOM,
+        roomId,
+        userId,
+        payload: { name: name || 'Member' },
+        timestamp: Date.now(),
+      });
     };
 
     socket.onmessage = (event) => {
-      const message = JSON.parse(event.data) as WSMessage;
+      let message: WSMessage;
+      try {
+        message = JSON.parse(event.data) as WSMessage;
+      } catch {
+        return;
+      }
       if (message.type === WS_EVENTS.PRESENCE_SYNC) {
         setUsers(message.payload as PresenceUser[]);
       }
@@ -73,8 +89,15 @@ export function usePresence({ roomId, userId, name }: UsePresenceOptions) {
     socket.onclose = () => setConnected(false);
     socket.onerror = () => setConnected(false);
 
-    return () => socket.close();
-  }, [name, roomId, send, userId]);
+    return () => {
+      socket.close();
+      if (socketRef.current === socket) {
+        socketRef.current = null;
+      }
+      setConnected(false);
+      setUsers([]);
+    };
+  }, [name, roomId, send, token, userId]);
 
   return useMemo(() => ({ users, connected, send }), [users, connected, send]);
 }

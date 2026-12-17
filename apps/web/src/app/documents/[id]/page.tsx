@@ -5,19 +5,40 @@ import { ArrowLeft } from 'lucide-react';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import type { Document } from '@collabflow/types';
 import { WS_EVENTS } from '@collabflow/shared';
-import { Shell } from '@/components/shell';
+import { AuthGate } from '@/components/auth-gate';
 import { DocumentEditor } from '@/components/document-editor';
+import { Shell } from '@/components/shell';
 import { usePresence } from '@/hooks/use-presence';
-import { api } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
+import { useWorkspaceStore } from '@/stores/workspace-store';
 
 const TYPING_IDLE_MS = 1500;
 
 export default function DocumentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+
+  return (
+    <AuthGate>
+      <DocumentRoom id={id} />
+    </AuthGate>
+  );
+}
+
+function DocumentRoom({ id }: { id: string }) {
+  const auth = useWorkspaceStore((state) => state.auth);
+  const logout = useWorkspaceStore((state) => state.logout);
+  const userId = auth?.user.id ?? '';
+  const userName = auth?.user.name ?? '';
+  const token = auth?.token ?? null;
+
   const [document, setDocument] = useState<Document | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const user = { id: 'demo-user-1', name: 'Alex Morgan' };
-  const { users, connected, send } = usePresence({ roomId: id, userId: user.id, name: user.name });
+  const { users, connected, send } = usePresence({
+    roomId: id,
+    userId,
+    name: userName,
+    token,
+  });
   const isTypingRef = useRef(false);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -26,26 +47,27 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
       clearTimeout(typingTimeoutRef.current);
       typingTimeoutRef.current = null;
     }
-    if (isTypingRef.current) {
+    if (isTypingRef.current && userId) {
       isTypingRef.current = false;
       send({
         type: WS_EVENTS.TYPING_STOP,
         roomId: id,
-        userId: user.id,
-        payload: { name: user.name },
+        userId,
+        payload: { name: userName },
         timestamp: Date.now(),
       });
     }
-  }, [id, send, user.id, user.name]);
+  }, [id, send, userId, userName]);
 
   const handleTyping = useCallback(() => {
+    if (!userId) return;
     if (!isTypingRef.current) {
       isTypingRef.current = true;
       send({
         type: WS_EVENTS.TYPING_START,
         roomId: id,
-        userId: user.id,
-        payload: { name: user.name },
+        userId,
+        payload: { name: userName },
         timestamp: Date.now(),
       });
     }
@@ -60,17 +82,35 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         send({
           type: WS_EVENTS.TYPING_STOP,
           roomId: id,
-          userId: user.id,
-          payload: { name: user.name },
+          userId,
+          payload: { name: userName },
           timestamp: Date.now(),
         });
       }
     }, TYPING_IDLE_MS);
-  }, [id, send, user.id, user.name]);
+  }, [id, send, userId, userName]);
 
   useEffect(() => {
-    api.document(id).then(setDocument).catch((err) => setError(err instanceof Error ? err.message : 'Document not found'));
-  }, [id]);
+    if (!token) return;
+    let active = true;
+    setError(null);
+    api
+      .document(id)
+      .then((doc) => {
+        if (active) setDocument(doc);
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err instanceof ApiError && err.status === 401) {
+          logout();
+          return;
+        }
+        setError(err instanceof Error ? err.message : 'Document not found');
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, logout, token]);
 
   useEffect(() => {
     return () => stopTyping();
@@ -88,13 +128,28 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
           document={document}
           presence={users}
           connected={connected}
-          currentUserId={user.id}
+          currentUserId={userId}
           onTyping={handleTyping}
           onSave={async (input) => {
             stopTyping();
-            const updated = await api.updateDocument(id, input);
-            setDocument(updated);
-            send({ type: WS_EVENTS.DOC_UPDATE, roomId: id, userId: user.id, payload: updated, timestamp: Date.now() });
+            setError(null);
+            try {
+              const updated = await api.updateDocument(id, input);
+              setDocument(updated);
+              send({
+                type: WS_EVENTS.DOC_UPDATE,
+                roomId: id,
+                userId,
+                payload: updated,
+                timestamp: Date.now(),
+              });
+            } catch (err) {
+              if (err instanceof ApiError && err.status === 401) {
+                logout();
+                return;
+              }
+              setError(err instanceof Error ? err.message : 'Failed to save document');
+            }
           }}
         />
       )}

@@ -50,8 +50,11 @@ export function DocumentEditor({
   const save = async () => {
     if (!editor) return;
     setSaving(true);
-    await onSave({ title, content: JSON.stringify(editor.getJSON()) });
-    setSaving(false);
+    try {
+      await onSave({ title, content: JSON.stringify(editor.getJSON()) });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
